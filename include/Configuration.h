@@ -8,7 +8,7 @@
 #include <mutex>
 
 #define CONFIG_FILENAME "/config.json"
-#define CONFIG_VERSION 0x00011e00 // 0.1.30 // make sure to clean all after change
+#define CONFIG_VERSION 0x00012100 // 0.1.33 // make sure to clean all after change
 
 #define WIFI_MAX_SSID_STRLEN 32
 #define WIFI_MAX_PASSWORD_STRLEN 64
@@ -40,6 +40,8 @@
 #define LOG_MODULE_COUNT 16
 #define LOG_MODULE_NAME_STRLEN 32
 
+#define MODBUS_MAX_CLIENTS 4
+
 struct CHANNEL_CONFIG_T {
     uint16_t MaxChannelPower;
     char Name[CHAN_MAX_NAME_STRLEN];
@@ -50,6 +52,7 @@ struct INVERTER_CONFIG_T {
     uint64_t Serial;
     char Name[INV_MAX_NAME_STRLEN + 1];
     uint8_t Order;
+    uint8_t Phase; // 1=L1, 2=L2, 3=L3
     bool Poll_Enable;
     bool Poll_Enable_Night;
     bool Command_Enable;
@@ -99,6 +102,13 @@ struct CONFIG_T {
         double Latitude;
         uint8_t SunsetType;
     } Ntp;
+
+    struct {
+        bool Enabled;
+        uint32_t Port;
+        uint32_t Clients;
+        uint32_t UnitIdBase;
+    } Modbus;
 
     struct {
         bool Enabled;

@@ -476,6 +476,12 @@
         "AdminAp": "WiFi Configuration (Admin AccessPoint)",
         "ApTimeout": "AccessPoint Timeout",
         "ApTimeoutHint": "Time which the AccessPoint is kept open. A value of 0 means infinite.",
+        "ModbusSettings": "Modbus / SunSpec",
+        "ModbusEnable": "Enable Modbus/SunSpec",
+        "ModbusPort": "Modbus TCP Port",
+        "ModbusClients": "Max TCP Clients",
+        "ModbusUnitIdBase": "Aggregate Unit ID",
+        "SaveModbus": "Save Modbus Settings",
         "Minutes": "minutes",
         "EnableMdns": "Enable mDNS",
         "MdnsSettings": "mDNS Settings",
@@ -574,7 +580,8 @@
         "DeleteMsg": "Are you sure you want to delete the inverter \"{name}\" with serial number {serial}?",
         "Delete": "Delete",
         "YieldDayCorrection": "Yield Day Correction",
-        "YieldDayCorrectionHint": "Sum up daily yield even if the inverter is restarted. Value will be reset at midnight"
+        "YieldDayCorrectionHint": "Sum up daily yield even if the inverter is restarted. Value will be reset at midnight",
+        "Phase": "Grid Phase Connection"
     },
     "fileadmin": {
         "ConfigManagement": "Config Management",

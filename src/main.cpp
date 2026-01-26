@@ -10,6 +10,7 @@
 #include "Led_Single.h"
 #include "Logging.h"
 #include "MessageOutput.h"
+#include "ModbusSettings.h"
 #include "MqttHandleDtu.h"
 #include "MqttHandleHass.h"
 #include "MqttHandleInverter.h"
@@ -124,6 +125,10 @@ void setup()
     LedSingle.init(scheduler);
 
     InverterSettings.init(scheduler);
+
+    // Initialize Modbus/SunSpec (after inverters are configured)
+    ESP_LOGI(TAG, "Initializing Modbus...");
+    ModbusSettings.init();
 
     Datastore.init(scheduler);
     RestartHelper.init(scheduler);

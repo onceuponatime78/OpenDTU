@@ -33,6 +33,14 @@
 #define NTP_LATITUDE 51.1657f
 #define NTP_SUNSETTYPE 1U
 
+#define MODBUS_TCP_ENABLED false
+#define MODBUS_PORT 502
+#define MODBUS_CLIENTS 1
+#define MODBUS_UNITID_BASE 126
+#define MODBUS_ENABLE_DTUPRO false
+
+#define INVERTER_PHASE_DEFAULT 1
+
 #define MQTT_ENABLED false
 #define MQTT_HOST ""
 #define MQTT_PORT 1883U

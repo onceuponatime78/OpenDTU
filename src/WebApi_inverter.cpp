@@ -48,11 +48,12 @@ void WebApiInverterClass::onInverterList(AsyncWebServerRequest* request)
             snprintf(buffer, sizeof(buffer), "%0" PRIx32 "%08" PRIx32,
                 static_cast<uint32_t>((config.Inverter[i].Serial >> 32) & 0xFFFFFFFF),
                 static_cast<uint32_t>(config.Inverter[i].Serial & 0xFFFFFFFF));
-            obj["serial"] = buffer;
-            obj["poll_enable"] = config.Inverter[i].Poll_Enable;
-            obj["poll_enable_night"] = config.Inverter[i].Poll_Enable_Night;
-            obj["command_enable"] = config.Inverter[i].Command_Enable;
-            obj["command_enable_night"] = config.Inverter[i].Command_Enable_Night;
+        obj["serial"] = buffer;
+        obj["poll_enable"] = config.Inverter[i].Poll_Enable;
+        obj["poll_enable_night"] = config.Inverter[i].Poll_Enable_Night;
+        obj["command_enable"] = config.Inverter[i].Command_Enable;
+        obj["command_enable_night"] = config.Inverter[i].Command_Enable_Night;
+        obj["phase"] = config.Inverter[i].Phase;
             obj["reachable_threshold"] = config.Inverter[i].ReachableThreshold;
             obj["zero_runtime"] = config.Inverter[i].ZeroRuntimeDataIfUnrechable;
             obj["zero_day"] = config.Inverter[i].ZeroYieldDayOnMidnight;
@@ -136,6 +137,7 @@ void WebApiInverterClass::onInverterAdd(AsyncWebServerRequest* request)
     inverter->Serial = serial;
 
     strncpy(inverter->Name, root["name"].as<String>().c_str(), INV_MAX_NAME_STRLEN);
+    inverter->Phase = INVERTER_PHASE_DEFAULT;
 
     WebApi.writeConfig(retMsg, WebApiError::InverterAdded, "Inverter created!");
 
@@ -220,6 +222,8 @@ void WebApiInverterClass::onInverterEdit(AsyncWebServerRequest* request)
         old_serial = inverter.Serial;
         inverter.Serial = new_serial;
         strncpy(inverter.Name, root["name"].as<String>().c_str(), INV_MAX_NAME_STRLEN);
+        inverter.Phase = root["phase"] | inverter.Phase;
+        inverter.Phase = root["phase"] | inverter.Phase;
 
         inverter.Poll_Enable = root["poll_enable"] | true;
         inverter.Poll_Enable_Night = root["poll_enable_night"] | true;

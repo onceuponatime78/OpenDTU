@@ -266,18 +266,28 @@
                 <div :id="`inverter-customizer`" class="form-text" v-html="$t('inverteradmin.InverterHint')"></div>
             </div>
 
-            <div
-                class="tab-pane fade show pt-3"
-                id="nav-advanced"
-                role="tabpanel"
-                aria-labelledby="nav-advanced-tab"
-                tabindex="0"
-            >
-                <InputElement
-                    :label="$t('inverteradmin.ReachableThreshold')"
-                    v-model="selectedInverterData.reachable_threshold"
-                    type="number"
-                    min="1"
+        <div
+            class="tab-pane fade show pt-3"
+            id="nav-advanced"
+            role="tabpanel"
+            aria-labelledby="nav-advanced-tab"
+            tabindex="0"
+        >
+            <div class="mb-3">
+                <label class="form-label">{{ $t('inverteradmin.Phase') }}</label>
+                <select class="form-select" v-model.number="selectedInverterData.phase">
+                    <option :value="1">L1</option>
+                    <option :value="2">L2</option>
+                    <option :value="3">L3</option>
+                    <option :value="4">3-Phase</option>
+                </select>
+            </div>
+
+            <InputElement
+                :label="$t('inverteradmin.ReachableThreshold')"
+                v-model="selectedInverterData.reachable_threshold"
+                type="number"
+                min="1"
                     max="100"
                     :tooltip="$t('inverteradmin.ReachableThresholdHint')"
                     wide
@@ -383,8 +393,8 @@ export default defineComponent({
         return {
             modal: {} as bootstrap.Modal,
             modalDelete: {} as bootstrap.Modal,
-            newInverterData: { serial: '' } as Inverter,
-            selectedInverterData: { serial: '' } as Inverter,
+            newInverterData: { serial: '', phase: 1 } as Inverter,
+            selectedInverterData: { serial: '', phase: 1 } as Inverter,
             inverters: [] as Inverter[],
             dataLoading: true,
             alert: {} as AlertResponse,
@@ -440,7 +450,7 @@ export default defineComponent({
         },
         onSubmit() {
             this.callInverterApiEndpoint('add', JSON.stringify(this.newInverterData));
-            this.newInverterData = { serial: '' } as Inverter;
+            this.newInverterData = { serial: '', phase: 1 } as Inverter;
         },
         onDelete() {
             this.callInverterApiEndpoint('del', JSON.stringify({ id: this.selectedInverterData.id }));
@@ -453,6 +463,9 @@ export default defineComponent({
         onOpenModal(modal: bootstrap.Modal, inverter: Inverter) {
             // deep copy inverter object for editing/deleting
             this.selectedInverterData = JSON.parse(JSON.stringify(inverter)) as Inverter;
+            if (!this.selectedInverterData.phase) {
+                this.selectedInverterData.phase = 1;
+            }
             modal.show();
         },
         onCloseModal(modal: bootstrap.Modal) {

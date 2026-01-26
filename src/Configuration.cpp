@@ -104,6 +104,12 @@ bool ConfigurationClass::write()
     mqtt_hass["individual_panels"] = config.Mqtt.Hass.IndividualPanels;
     mqtt_hass["expire"] = config.Mqtt.Hass.Expire;
 
+    JsonObject modbus = doc["modbus"].to<JsonObject>();
+    modbus["enabled"] = config.Modbus.Enabled;
+    modbus["port"] = config.Modbus.Port;
+    modbus["clients"] = config.Modbus.Clients;
+    modbus["unitid_base"] = config.Modbus.UnitIdBase;
+
     JsonObject dtu = doc["dtu"].to<JsonObject>();
     dtu["serial"] = config.Dtu.Serial;
     dtu["poll_interval"] = config.Dtu.PollInterval;
@@ -140,6 +146,7 @@ bool ConfigurationClass::write()
         inv["serial"] = config.Inverter[i].Serial;
         inv["name"] = config.Inverter[i].Name;
         inv["order"] = config.Inverter[i].Order;
+        inv["phase"] = config.Inverter[i].Phase;
         inv["poll_enable"] = config.Inverter[i].Poll_Enable;
         inv["poll_enable_night"] = config.Inverter[i].Poll_Enable_Night;
         inv["command_enable"] = config.Inverter[i].Command_Enable;
@@ -294,6 +301,12 @@ bool ConfigurationClass::read()
     config.Mqtt.Hass.IndividualPanels = mqtt_hass["individual_panels"] | MQTT_HASS_INDIVIDUALPANELS;
     strlcpy(config.Mqtt.Hass.Topic, mqtt_hass["topic"] | MQTT_HASS_TOPIC, sizeof(config.Mqtt.Hass.Topic));
 
+    JsonObject modbus = doc["modbus"];
+    config.Modbus.Enabled = modbus["enabled"] | MODBUS_TCP_ENABLED;
+    config.Modbus.Port = modbus["port"] | MODBUS_PORT;
+    config.Modbus.Clients = modbus["clients"] | MODBUS_CLIENTS;
+    config.Modbus.UnitIdBase = modbus["unitid_base"] | MODBUS_UNITID_BASE;
+
     JsonObject dtu = doc["dtu"];
     config.Dtu.Serial = dtu["serial"] | DTU_SERIAL;
     config.Dtu.PollInterval = dtu["poll_interval"] | DTU_POLL_INTERVAL;
@@ -330,6 +343,7 @@ bool ConfigurationClass::read()
         config.Inverter[i].Serial = inv["serial"] | 0ULL;
         strlcpy(config.Inverter[i].Name, inv["name"] | "", sizeof(config.Inverter[i].Name));
         config.Inverter[i].Order = inv["order"] | 0;
+        config.Inverter[i].Phase = inv["phase"] | INVERTER_PHASE_DEFAULT;
 
         config.Inverter[i].Poll_Enable = inv["poll_enable"] | true;
         config.Inverter[i].Poll_Enable_Night = inv["poll_enable_night"] | true;
@@ -461,6 +475,20 @@ void ConfigurationClass::migrate()
         config.Logging.Modules[0].Level = ESP_LOG_ERROR;
     }
 
+    if (config.Cfg.Version < 0x00011f00) {
+        JsonObject modbus = doc["modbus"];
+        config.Modbus.Enabled = modbus["enabled"] | MODBUS_TCP_ENABLED;
+        config.Modbus.Port = modbus["port"] | MODBUS_PORT;
+        config.Modbus.Clients = modbus["clients"] | MODBUS_CLIENTS;
+        config.Modbus.UnitIdBase = modbus["unitid_base"] | MODBUS_UNITID_BASE;
+    }
+
+    if (config.Cfg.Version < 0x00012100) {
+        for (uint8_t i = 0; i < INV_MAX_COUNT; i++) {
+            config.Inverter[i].Phase = INVERTER_PHASE_DEFAULT;
+        }
+    }
+
     f.close();
 
     config.Cfg.Version = CONFIG_VERSION;
@@ -505,6 +533,7 @@ void ConfigurationClass::deleteInverterById(const uint8_t id)
     config.Inverter[id].Serial = 0ULL;
     strlcpy(config.Inverter[id].Name, "", sizeof(config.Inverter[id].Name));
     config.Inverter[id].Order = 0;
+    config.Inverter[id].Phase = INVERTER_PHASE_DEFAULT;
 
     config.Inverter[id].Poll_Enable = true;
     config.Inverter[id].Poll_Enable_Night = true;

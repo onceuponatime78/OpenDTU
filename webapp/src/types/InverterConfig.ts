@@ -10,6 +10,7 @@ export interface Inverter {
     name: string;
     type: string;
     order: number;
+    phase: number;
     poll_enable: boolean;
     poll_enable_night: boolean;
     command_enable: boolean;

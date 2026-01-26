@@ -127,6 +127,46 @@
                     :tooltip="$t('networkadmin.ApTimeoutHint')"
                 />
             </CardElement>
+
+            <CardElement :text="$t('networkadmin.ModbusSettings')" textVariant="text-bg-primary" add-space>
+                <InputElement
+                    :label="$t('networkadmin.ModbusEnable')"
+                    v-model="modbusConfig.modbus_tcp_enabled"
+                    type="checkbox"
+                />
+
+                <div v-if="modbusConfig.modbus_tcp_enabled">
+                    <InputElement
+                        :label="$t('networkadmin.ModbusPort')"
+                        v-model.number="modbusConfig.modbus_port"
+                        type="number"
+                        min="1"
+                        max="65535"
+                    />
+
+                    <InputElement
+                        :label="$t('networkadmin.ModbusClients')"
+                        v-model.number="modbusConfig.modbus_clients"
+                        type="number"
+                        min="1"
+                        max="4"
+                    />
+
+                    <InputElement
+                        :label="$t('networkadmin.ModbusUnitIdBase')"
+                        v-model.number="modbusConfig.modbus_unitid_base"
+                        type="number"
+                        min="1"
+                        max="255"
+                    />
+
+                    <div class="d-flex mt-3">
+                        <button type="button" class="btn btn-primary ms-auto" @click="saveModbusConfig">
+                            {{ $t('networkadmin.SaveModbus') }}
+                        </button>
+                    </div>
+                </div>
+            </CardElement>
             <FormFooter @reload="getNetworkConfig" />
         </form>
     </BasePage>
@@ -143,6 +183,13 @@ import type { NetworkConfig } from '@/types/NetworkConfig';
 import { authHeader, handleResponse } from '@/utils/authentication';
 import { defineComponent } from 'vue';
 
+interface ModbusConfig {
+    modbus_tcp_enabled: boolean;
+    modbus_port: number;
+    modbus_clients: number;
+    modbus_unitid_base: number;
+}
+
 export default defineComponent({
     components: {
         BasePage,
@@ -155,11 +202,18 @@ export default defineComponent({
         return {
             dataLoading: true,
             networkConfigList: {} as NetworkConfig,
+            modbusConfig: {
+                modbus_tcp_enabled: false,
+                modbus_port: 502,
+                modbus_clients: 1,
+                modbus_unitid_base: 126,
+            } as ModbusConfig,
             alert: {} as AlertResponse,
         };
     },
     created() {
         this.getNetworkConfig();
+        this.getModbusConfig();
     },
     methods: {
         getNetworkConfig() {
@@ -178,6 +232,29 @@ export default defineComponent({
             formData.append('data', JSON.stringify(this.networkConfigList));
 
             fetch('/api/network/config', {
+                method: 'POST',
+                headers: authHeader(),
+                body: formData,
+            })
+                .then((response) => handleResponse(response, this.$emitter, this.$router))
+                .then((response) => {
+                    this.alert.message = this.$t('apiresponse.' + response.code, response.param);
+                    this.alert.type = response.type;
+                    this.alert.show = true;
+                });
+        },
+        getModbusConfig() {
+            fetch('/api/modbus/config', { headers: authHeader() })
+                .then((response) => handleResponse(response, this.$emitter, this.$router))
+                .then((data) => {
+                    this.modbusConfig = data;
+                });
+        },
+        saveModbusConfig() {
+            const formData = new FormData();
+            formData.append('data', JSON.stringify(this.modbusConfig));
+
+            fetch('/api/modbus/config', {
                 method: 'POST',
                 headers: authHeader(),
                 body: formData,

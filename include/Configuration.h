@@ -54,6 +54,8 @@ struct INVERTER_CONFIG_T {
     bool Command_Enable;
     bool Command_Enable_Night;
     uint8_t ReachableThreshold;
+    uint8_t Phase; // 1=L1, 2=L2, 3=L3 - grid phase of a single phase inverter
+    uint16_t MaxPower; // last known rated power (W), 0 = unknown
     bool ZeroRuntimeDataIfUnrechable;
     bool ZeroYieldDayOnMidnight;
     bool ClearEventlogOnMidnight;

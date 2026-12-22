@@ -40,6 +40,8 @@
 #define MODBUS_ID_METER 243
 #define MODBUS_POWER_LIMIT_ENABLED false
 
+#define INVERTER_PHASE 1
+
 #define MQTT_ENABLED false
 #define MQTT_HOST ""
 #define MQTT_PORT 1883U

@@ -3,11 +3,13 @@
  * Copyright (C) 2024 Bobby Noelte
  */
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <string>
+#include <vector>
 
 // OpenDTU
 #include "Hoymiles.h"
@@ -39,6 +41,14 @@ struct AcValues {
     float voltage[3] = { NAN, NAN, NAN };
     float frequency = NAN;
     uint32_t ratedPower = 0;
+    // All inverters delivered their energy counter
+    bool energyValid = true;
+};
+
+// DC input of an inverter, reported as tracker in model 160
+struct DcChannel {
+    std::shared_ptr<InverterAbstract> inv;
+    ChannelNum_t chan;
 };
 
 struct LimitState {
@@ -46,6 +56,7 @@ struct LimitState {
     uint16_t revertSeconds = 0;
     bool enabled = false;
     uint32_t lastWriteMillis = 0;
+    bool written = false;
 };
 
 struct SentLimit {
@@ -55,6 +66,9 @@ struct SentLimit {
 
 std::mutex limitMutex;
 LimitState limitState;
+
+std::atomic<uint32_t> lastRequestMillis { 0 };
+std::atomic<bool> requested { false };
 
 // Limits sent to the inverters. Only used by the control loop.
 std::map<uint64_t, SentLimit> sentLimits;
@@ -70,7 +84,15 @@ float average(const float sum, const uint8_t count)
     return count > 0 ? sum / count : NAN;
 }
 
-// Single phase inverters are combined on phase A, three phase inverters report their own phases.
+// Rated power of an inverter, the last known one as long as the inverter did not report it
+uint16_t ratedPower(InverterAbstract& inv, const INVERTER_CONFIG_T& cfg)
+{
+    const uint16_t maxPower = inv.DevInfo()->getMaxPower();
+    return maxPower > 0 ? maxPower : cfg.MaxPower;
+}
+
+// Three phase inverters report their own phases, single phase inverters are assigned to the
+// configured phase. If all inverters feed the same phase the single phase model is used.
 AcValues collectAcValues()
 {
     AcValues ac;
@@ -78,20 +100,30 @@ AcValues collectAcValues()
     uint8_t voltageCount[3] = { 0, 0, 0 };
     float frequencySum = 0;
     uint8_t frequencyCount = 0;
+    uint8_t usedPhases = 0;
 
     static const FieldId_t voltageFields[3] = { FLD_UAC_1N, FLD_UAC_2N, FLD_UAC_3N };
     static const FieldId_t currentFields[3] = { FLD_IAC_1, FLD_IAC_2, FLD_IAC_3 };
 
     for (uint8_t i = 0; i < Hoymiles.getNumInverters(); i++) {
         auto inv = Hoymiles.getInverterByPos(i);
-        if (inv == nullptr || !inv->getEnablePolling()) {
+        if (inv == nullptr) {
+            continue;
+        }
+        // The configured state is used, the actual polling state changes at night
+        const auto cfg = Configuration.getInverterConfig(inv->serial());
+        if (cfg == nullptr || !cfg->Poll_Enable) {
             continue;
         }
 
         auto stats = inv->Statistics();
         const bool threePhase = stats->hasChannelFieldValue(TYPE_AC, CH0, FLD_UAC_1N);
-        ac.threePhase |= threePhase;
-        ac.ratedPower += inv->DevInfo()->getMaxPower();
+        const uint8_t phase = constrain(cfg->Phase, 1, 3) - 1;
+        usedPhases |= threePhase ? 0x07 : (1 << phase);
+        ac.ratedPower += ratedPower(*inv, *cfg);
+        if (!(stats->getChannelFieldValue(TYPE_INV, CH0, FLD_YT) > 0)) {
+            ac.energyValid = false;
+        }
 
         if (!inv->isReachable()) {
             continue;
@@ -104,12 +136,23 @@ AcValues collectAcValues()
                 voltageCount[p]++;
             }
         } else {
-            ac.current[0] += stats->getChannelFieldValue(TYPE_AC, CH0, FLD_IAC);
-            voltageSum[0] += stats->getChannelFieldValue(TYPE_AC, CH0, FLD_UAC);
-            voltageCount[0]++;
+            ac.current[phase] += stats->getChannelFieldValue(TYPE_AC, CH0, FLD_IAC);
+            voltageSum[phase] += stats->getChannelFieldValue(TYPE_AC, CH0, FLD_UAC);
+            voltageCount[phase]++;
         }
         frequencySum += stats->getChannelFieldValue(TYPE_AC, CH0, FLD_F);
         frequencyCount++;
+    }
+
+    // More than one phase in use
+    ac.threePhase = (usedPhases & (usedPhases - 1)) != 0;
+    if (!ac.threePhase) {
+        // The single phase model has its values on phase A
+        for (uint8_t p = 1; p < 3; p++) {
+            ac.current[0] += ac.current[p];
+            voltageSum[0] += voltageSum[p];
+            voltageCount[0] += voltageCount[p];
+        }
     }
 
     for (uint8_t p = 0; p < 3; p++) {
@@ -118,6 +161,76 @@ AcValues collectAcValues()
     ac.frequency = average(frequencySum, frequencyCount);
 
     return ac;
+}
+
+std::vector<DcChannel> collectDcChannels()
+{
+    std::vector<DcChannel> channels;
+
+    for (uint8_t i = 0; i < Hoymiles.getNumInverters(); i++) {
+        auto inv = Hoymiles.getInverterByPos(i);
+        if (inv == nullptr) {
+            continue;
+        }
+        const auto cfg = Configuration.getInverterConfig(inv->serial());
+        if (cfg == nullptr || !cfg->Poll_Enable) {
+            continue;
+        }
+        for (const auto chan : inv->Statistics()->getChannelsByType(TYPE_DC)) {
+            channels.push_back({ inv, chan });
+        }
+    }
+
+    return channels;
+}
+
+// Name of the DC input or name of the inverter and number of the input
+String dcChannelName(const DcChannel& channel)
+{
+    const auto cfg = Configuration.getInverterConfig(channel.inv->serial());
+    if (cfg != nullptr && channel.chan < INV_MAX_CHAN_COUNT && cfg->channel[channel.chan].Name[0] != 0) {
+        return cfg->channel[channel.chan].Name;
+    }
+    return String(channel.inv->name()) + " " + String(channel.chan + 1);
+}
+
+// Value of a DC input as unsigned fixed point number, 0 while the inverter is not reachable
+uint16_t dcChannelValue(const DcChannel& channel, const FieldId_t field, const float scale)
+{
+    if (!channel.inv->isReachable()) {
+        return 0;
+    }
+    const float value = channel.inv->Statistics()->getChannelFieldValue(TYPE_DC, channel.chan, field) * scale;
+    return static_cast<uint16_t>(constrain(lroundf(value), 0L, 0xFFFEL));
+}
+
+// Start of model 160 behind the last fixed model
+uint16_t regModel160()
+{
+    return Configuration.get().Modbus.PowerLimitEnabled ? REG_END : REG_MODEL_123;
+}
+
+// Remember the rated power of the inverters, they do not report it at night
+void persistRatedPower()
+{
+    bool changed = false;
+
+    for (uint8_t i = 0; i < Hoymiles.getNumInverters(); i++) {
+        auto inv = Hoymiles.getInverterByPos(i);
+        if (inv == nullptr) {
+            continue;
+        }
+        const auto cfg = Configuration.getInverterConfig(inv->serial());
+        const uint16_t maxPower = inv->DevInfo()->getMaxPower();
+        if (cfg != nullptr && maxPower > 0 && cfg->MaxPower != maxPower) {
+            cfg->MaxPower = maxPower;
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        Configuration.write();
+    }
 }
 
 // Phase B and C do not exist in the single phase model
@@ -179,6 +292,7 @@ ModbusMessage OpenDTUTotalWrite(ModbusMessage request) {
         }
     }
     limit.lastWriteMillis = millis();
+    limit.written = true;
 
     {
         std::lock_guard<std::mutex> lock(limitMutex);
@@ -193,6 +307,10 @@ ModbusMessage OpenDTUTotalWrite(ModbusMessage request) {
 // disabled or was not refreshed in time. Inverters never limited by Modbus are left alone.
 void OpenDTUTotalControlLoop() {
     static const uint32_t RESEND_INTERVAL_MS = 60 * 1000;
+
+    if (Configuration.get().Modbus.TCPEnabled) {
+        persistRatedPower();
+    }
 
     LimitState limit;
     {
@@ -243,6 +361,23 @@ void OpenDTUTotalControlLoop() {
     }
 }
 
+OpenDTUTotalStatus_t OpenDTUTotalStatus() {
+    const AcValues ac = collectAcValues();
+    const LimitState limit = getLimitState();
+
+    OpenDTUTotalStatus_t status;
+    status.model = ac.threePhase ? 113 : 111;
+    status.ratedPower = ac.ratedPower;
+    status.energyValid = ac.energyValid;
+    status.trackers = collectDcChannels().size();
+    status.lastRequestSeconds = requested ? static_cast<int32_t>((millis() - lastRequestMillis) / 1000) : -1;
+    status.limitEnabled = limit.enabled;
+    status.limitPercent = limit.percent;
+    status.limitRevertSeconds = limit.revertSeconds;
+    status.limitLastWriteSeconds = limit.written ? static_cast<int32_t>((millis() - limit.lastWriteMillis) / 1000) : -1;
+    return status;
+}
+
 // OpenDTU Total inverter
 // - FC 0x03 requests (read holding registers)
 ModbusMessage OpenDTUTotal(ModbusMessage request) {
@@ -271,7 +406,16 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
     const AcValues ac = collectAcValues();
     const LimitState limit = getLimitState();
     // Without power limit control model 123 is not announced
-    const uint16_t regEnd = config.Modbus.PowerLimitEnabled ? REG_END : REG_MODEL_123;
+    const uint16_t reg160 = regModel160();
+    // The DC inputs are only needed for model 160 and the end marker behind it
+    std::vector<DcChannel> dc;
+    if (addr + words > reg160) {
+        dc = collectDcChannels();
+    }
+    const uint32_t regEnd = reg160 + 2 + 8 + 20 * dc.size();
+
+    lastRequestMillis = millis();
+    requested = true;
 
     if (addr >= 40000) {
         // SunSpec - OpenDTU Total inverter
@@ -422,7 +566,8 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
                         break;
                     case 32 ... 33:
                          // AC Energy (Wh)
-                        response.addFloat32(Datastore.getTotalAcYieldTotalEnabled() * 1000, reg_idx - 32);
+                        // Not a number until all inverters delivered their counter, the sum would jump otherwise
+                        response.addFloat32(ac.energyValid ? Datastore.getTotalAcYieldTotalEnabled() * 1000 : NAN, reg_idx - 32);
                         break;
                     case 38 ... 39:
                         // DC Power (W)
@@ -477,7 +622,7 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
                         response.addUInt16(0x8000);
                         break;
                 }
-            } else if (reg < regEnd) {
+            } else if (reg < reg160) {
                 // Model 123 - Immediate Inverter Controls
                 switch (reg - REG_MODEL_123) {
                     case 0:
@@ -516,6 +661,86 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
                         // uint16, enum16 - not implemented
                         response.addUInt16(0xFFFF);
                         break;
+                }
+            } else if (reg < regEnd) {
+                // Model 160 - Multiple MPPT Inverter Extension Model, one tracker per DC input
+                const uint16_t reg_idx = reg - reg160;
+
+                if (reg_idx < 10) {
+                    switch (reg_idx) {
+                        case 0:
+                            // Model ID
+                            response.addUInt16(160);
+                            break;
+                        case 1:
+                            // SunSpec model register count (length without model header (2))
+                            response.addUInt16(8 + 20 * dc.size());
+                            break;
+                        case 2:
+                            // Scale factor of current
+                            response.addUInt16(static_cast<uint16_t>(-2));
+                            break;
+                        case 3 ... 4:
+                            // Scale factor of voltage and power
+                            response.addUInt16(static_cast<uint16_t>(-1));
+                            break;
+                        case 8:
+                            // Number of trackers
+                            response.addUInt16(dc.size());
+                            break;
+                        case 9:
+                            // Timestamp period - not implemented
+                            response.addUInt16(0xFFFF);
+                            break;
+                        default:
+                            // Scale factor of energy, global events
+                            response.addUInt16(0);
+                            break;
+                    }
+                } else {
+                    const DcChannel& channel = dc[(reg_idx - 10) / 20];
+                    const uint8_t idx = (reg_idx - 10) % 20;
+
+                    switch (idx) {
+                        case 0:
+                            // Tracker ID
+                            response.addUInt16((reg_idx - 10) / 20 + 1);
+                            break;
+                        case 1 ... 8:
+                            // Tracker name - string
+                            response.addString(dcChannelName(channel), idx - 1);
+                            break;
+                        case 9:
+                            // DC Current (A)
+                            response.addUInt16(dcChannelValue(channel, FLD_IDC, 100));
+                            break;
+                        case 10:
+                            // DC Voltage (V)
+                            response.addUInt16(dcChannelValue(channel, FLD_UDC, 10));
+                            break;
+                        case 11:
+                            // DC Power (W)
+                            response.addUInt16(dcChannelValue(channel, FLD_PDC, 10));
+                            break;
+                        case 12 ... 13:
+                            // DC Energy (Wh)
+                            response.addUInt32(
+                                static_cast<uint32_t>(channel.inv->Statistics()->getChannelFieldValue(TYPE_DC, channel.chan, FLD_YT) * 1000),
+                                idx - 12);
+                            break;
+                        case 14 ... 15: case 17:
+                            // Timestamp, operating state - not implemented
+                            response.addUInt16(0xFFFF);
+                            break;
+                        case 16:
+                            // Temperature - not implemented
+                            response.addUInt16(0x8000);
+                            break;
+                        default:
+                            // Tracker events
+                            response.addUInt16(0);
+                            break;
+                    }
                 }
             } else if (reg < regEnd + 2) {
                 // Mark end of models

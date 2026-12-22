@@ -272,6 +272,18 @@
                 aria-labelledby="nav-advanced-tab"
                 tabindex="0"
             >
+                <div class="row mb-3">
+                    <label for="inverter-phase" class="col-sm-4 col-form-label">
+                        {{ $t('inverteradmin.GridPhase') }}
+                        <BIconInfoCircle v-tooltip :title="$t('inverteradmin.GridPhaseHint')" />
+                    </label>
+                    <div class="col-sm-8">
+                        <select id="inverter-phase" class="form-select" v-model.number="selectedInverterData.phase">
+                            <option v-for="phase in [1, 2, 3]" :key="phase" :value="phase">L{{ phase }}</option>
+                        </select>
+                    </div>
+                </div>
+
                 <InputElement
                     :label="$t('inverteradmin.ReachableThreshold')"
                     v-model="selectedInverterData.reachable_threshold"

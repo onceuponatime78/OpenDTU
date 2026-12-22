@@ -6,6 +6,7 @@
 #include <iterator>
 #include "WebApi_modbus.h"
 #include "NetworkSettings.h"
+#include "ModbusDtu.h"
 #include "ModbusSettings.h"
 #include "Configuration.h"
 #include "WebApi.h"
@@ -40,6 +41,19 @@ void WebApiModbusClass::onModbusStatus(AsyncWebServerRequest* request)
     root["modbus_id_dtupro"] = config.Modbus.IDDTUPro;
     root["modbus_id_total"] = config.Modbus.IDTotal;
     root["modbus_id_meter"] = config.Modbus.IDMeter;
+    root["modbus_active_clients"] = ModbusTCPServer.activeClients();
+
+    const OpenDTUTotalStatus_t total = OpenDTUTotalStatus();
+    root["total_model"] = total.model;
+    root["total_rated_power"] = total.ratedPower;
+    root["total_energy_valid"] = total.energyValid;
+    root["total_trackers"] = total.trackers;
+    root["total_last_request"] = total.lastRequestSeconds;
+    root["limit_allowed"] = config.Modbus.PowerLimitEnabled;
+    root["limit_enabled"] = total.limitEnabled;
+    root["limit_percent"] = total.limitPercent;
+    root["limit_timeout"] = total.limitRevertSeconds;
+    root["limit_last_write"] = total.limitLastWriteSeconds;
 
     WebApi.sendJsonResponse(request, response, __FUNCTION__, __LINE__);
 }

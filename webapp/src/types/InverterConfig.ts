@@ -15,6 +15,7 @@ export interface Inverter {
     command_enable: boolean;
     command_enable_night: boolean;
     reachable_threshold: number;
+    phase: number;
     zero_runtime: boolean;
     zero_day: boolean;
     clear_eventlog: boolean;

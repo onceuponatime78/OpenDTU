@@ -76,6 +76,20 @@ ModbusMessage DTUPro(ModbusMessage request);
 ModbusMessage OpenDTUTotal(ModbusMessage request);
 ModbusMessage OpenDTUTotalWrite(ModbusMessage request);
 void OpenDTUTotalControlLoop();
+
+// State of the OpenDTU Total inverter for the info page
+struct OpenDTUTotalStatus_t {
+    uint16_t model;             // SunSpec inverter model 111 or 113
+    uint32_t ratedPower;        // W
+    bool energyValid;
+    uint16_t trackers;
+    int32_t lastRequestSeconds; // seconds since the last read request, -1 = never
+    bool limitEnabled;
+    float limitPercent;
+    uint16_t limitRevertSeconds;
+    int32_t limitLastWriteSeconds; // seconds since the last write of the limit, -1 = never
+};
+OpenDTUTotalStatus_t OpenDTUTotalStatus();
 ModbusMessage OpenDTUMeter(ModbusMessage request);
 
 extern ModbusServerTCPasync ModbusTCPServer;

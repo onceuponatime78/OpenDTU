@@ -8,6 +8,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -72,6 +73,9 @@ std::atomic<bool> requested { false };
 
 // Limits sent to the inverters. Only used by the control loop.
 std::map<uint64_t, SentLimit> sentLimits;
+
+// Inverters whose limit was checked after startup. Only used by the control loop.
+std::set<uint64_t> checkedLimits;
 
 LimitState getLimitState()
 {
@@ -210,6 +214,26 @@ uint16_t regModel160()
     return Configuration.get().Modbus.PowerLimitEnabled ? REG_END : REG_MODEL_123;
 }
 
+// A limit sent before a restart is still set in the inverter. Take over the limit an inverter
+// reports for the first time, so it is dropped again like any other limit set by Modbus.
+void adoptInverterLimits()
+{
+    for (uint8_t i = 0; i < Hoymiles.getNumInverters(); i++) {
+        auto inv = Hoymiles.getInverterByPos(i);
+        if (inv == nullptr || !inv->getEnableCommands() || inv->SystemConfigPara()->getLastUpdate() == 0) {
+            continue;
+        }
+        if (!checkedLimits.insert(inv->serial()).second) {
+            continue;
+        }
+
+        const float percent = inv->SystemConfigPara()->getLimitPercent();
+        if (percent < 99.5f && sentLimits.find(inv->serial()) == sentLimits.end()) {
+            sentLimits[inv->serial()] = { percent, millis() };
+        }
+    }
+}
+
 // Remember the rated power of the inverters, they do not report it at night
 void persistRatedPower()
 {
@@ -307,6 +331,8 @@ ModbusMessage OpenDTUTotalWrite(ModbusMessage request) {
 // disabled or was not refreshed in time. Inverters never limited by Modbus are left alone.
 void OpenDTUTotalControlLoop() {
     static const uint32_t RESEND_INTERVAL_MS = 60 * 1000;
+    // Time for the Modbus client to set its limit again after a restart
+    static const uint32_t STARTUP_GRACE_MS = 120 * 1000;
 
     if (Configuration.get().Modbus.TCPEnabled) {
         persistRatedPower();
@@ -326,7 +352,14 @@ void OpenDTUTotalControlLoop() {
         limit = limitState;
     }
 
+    if (Configuration.get().Modbus.PowerLimitEnabled) {
+        adoptInverterLimits();
+    }
+
     if (!limit.enabled && sentLimits.empty()) {
+        return;
+    }
+    if (!limit.written && millis() < STARTUP_GRACE_MS) {
         return;
     }
 

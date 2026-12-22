@@ -52,14 +52,11 @@ uint16_t ModbusDTUMessage::addFloatAsDecimalFixedPoint16(const float_t &val, con
 }
 
 uint16_t ModbusDTUMessage::addString(const char * const str, const size_t length, const size_t reg_offset) {
-    // Check if the position is within the bounds of the string
-    size_t offset = reg_offset * sizeof(uint16_t);
-    if (offset + sizeof(uint16_t) <= length) {
-        // Reinterpret the memory at position 'offset' as uint16_t
-        std::memcpy(&value.val_u16, str + offset, sizeof(uint16_t));
-    } else {
-        value.val_u16 = 0;
-    }
+    // The first character goes to the high byte, positions behind the string are 0
+    const size_t offset = reg_offset * sizeof(uint16_t);
+    const uint8_t high = offset < length ? str[offset] : 0;
+    const uint8_t low = offset + 1 < length ? str[offset + 1] : 0;
+    value.val_u16 = (high << 8) | low;
 
     add(value.val_u16);
     return value.val_u16;

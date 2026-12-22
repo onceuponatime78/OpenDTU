@@ -130,7 +130,7 @@ ModbusMessage OpenDTUMeter(ModbusMessage request) {
                 }
             } else if (reg < 40200) { // >= 40198
                 // Mark end of models
-                response.addUInt16(0);
+                response.addUInt16(reg == 40198 ? 0xFFFF : 0);
             } else {
                 goto address_error;
             }

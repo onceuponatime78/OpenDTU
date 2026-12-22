@@ -15,7 +15,6 @@
 // OpenDTU
 #include "Hoymiles.h"
 #include "Configuration.h"
-#include "Datastore.h"
 #include "ModbusDtu.h"
 #include "ModbusSettings.h"
 #include "NetworkSettings.h"
@@ -23,6 +22,9 @@
 
 // eModbus
 #include "ModbusLogging.h"
+
+#undef TAG
+static const char* TAG = "modbus";
 
 namespace {
 
@@ -41,8 +43,12 @@ struct AcValues {
     float current[3] = { 0, 0, 0 };
     float voltage[3] = { NAN, NAN, NAN };
     float frequency = NAN;
+    float power = 0;
+    float dcPower = 0;
+    // Sum of the rated power, 0 as long as it is not known for all inverters
     uint32_t ratedPower = 0;
-    // All inverters delivered their energy counter
+    // Energy in Wh, only valid if all inverters delivered their counter
+    double energy = 0;
     bool energyValid = true;
 };
 
@@ -105,6 +111,7 @@ AcValues collectAcValues()
     float frequencySum = 0;
     uint8_t frequencyCount = 0;
     uint8_t usedPhases = 0;
+    bool ratedPowerValid = true;
 
     static const FieldId_t voltageFields[3] = { FLD_UAC_1N, FLD_UAC_2N, FLD_UAC_3N };
     static const FieldId_t currentFields[3] = { FLD_IAC_1, FLD_IAC_2, FLD_IAC_3 };
@@ -124,13 +131,23 @@ AcValues collectAcValues()
         const bool threePhase = stats->hasChannelFieldValue(TYPE_AC, CH0, FLD_UAC_1N);
         const uint8_t phase = constrain(cfg->Phase, 1, 3) - 1;
         usedPhases |= threePhase ? 0x07 : (1 << phase);
-        ac.ratedPower += ratedPower(*inv, *cfg);
-        if (!(stats->getChannelFieldValue(TYPE_INV, CH0, FLD_YT) > 0)) {
-            ac.energyValid = false;
+
+        const uint16_t rated = ratedPower(*inv, *cfg);
+        ac.ratedPower += rated;
+        ratedPowerValid &= rated > 0;
+
+        const float yieldTotal = stats->getChannelFieldValue(TYPE_INV, CH0, FLD_YT);
+        ac.energy += yieldTotal * 1000.0;
+        ac.energyValid &= yieldTotal > 0;
+
+        // The last values are kept while an inverter is not reachable
+        if (!inv->isReachable() || stats->getLastUpdate() == 0) {
+            continue;
         }
 
-        if (!inv->isReachable()) {
-            continue;
+        ac.power += stats->getChannelFieldValue(TYPE_AC, CH0, FLD_PAC);
+        for (const auto chan : stats->getChannelsByType(TYPE_DC)) {
+            ac.dcPower += stats->getChannelFieldValue(TYPE_DC, chan, FLD_PDC);
         }
 
         if (threePhase) {
@@ -148,6 +165,10 @@ AcValues collectAcValues()
         frequencyCount++;
     }
 
+    if (!ratedPowerValid) {
+        ac.ratedPower = 0;
+    }
+
     // More than one phase in use
     ac.threePhase = (usedPhases & (usedPhases - 1)) != 0;
     if (!ac.threePhase) {
@@ -161,6 +182,13 @@ AcValues collectAcValues()
 
     for (uint8_t p = 0; p < 3; p++) {
         ac.voltage[p] = average(voltageSum[p], voltageCount[p]);
+    }
+    if (ac.threePhase) {
+        // Victron weights the power of all phases by voltage * current, a phase without
+        // a voltage would invalidate the other phases
+        for (auto& voltage : ac.voltage) {
+            voltage = std::isnan(voltage) ? 0 : voltage;
+        }
     }
     ac.frequency = average(frequencySum, frequencyCount);
 
@@ -334,25 +362,28 @@ void OpenDTUTotalControlLoop() {
     // Time for the Modbus client to set its limit again after a restart
     static const uint32_t STARTUP_GRACE_MS = 120 * 1000;
 
-    if (Configuration.get().Modbus.TCPEnabled) {
+    const auto& modbus = Configuration.get().Modbus;
+    const bool limitAllowed = modbus.TCPEnabled && modbus.PowerLimitEnabled;
+
+    if (modbus.TCPEnabled) {
         persistRatedPower();
     }
 
     LimitState limit;
     {
         std::lock_guard<std::mutex> lock(limitMutex);
-        if (!Configuration.get().Modbus.PowerLimitEnabled) {
+        if (!limitAllowed) {
             limitState.enabled = false;
         }
         if (limitState.enabled && limitState.revertSeconds > 0
                 && millis() - limitState.lastWriteMillis > limitState.revertSeconds * 1000UL) {
-            LOG_W("Power limit not refreshed for %d s - reverting\n", (int)limitState.revertSeconds);
+            ESP_LOGW(TAG, "Power limit not refreshed for %d s, reverting", static_cast<int>(limitState.revertSeconds));
             limitState.enabled = false;
         }
         limit = limitState;
     }
 
-    if (Configuration.get().Modbus.PowerLimitEnabled) {
+    if (limitAllowed) {
         adoptInverterLimits();
     }
 
@@ -389,6 +420,7 @@ void OpenDTUTotalControlLoop() {
             }
         }
 
+        ESP_LOGI(TAG, "Set power limit of %s to %.1f %%", inv->name(), target);
         inv->sendActivePowerControlRequest(target, PowerLimitControlType::RelativNonPersistent);
         sentLimits[inv->serial()] = { target, millis() };
     }
@@ -591,7 +623,7 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
                         break;
                     case 22 ... 23:
                         // AC Power (W)
-                        response.addFloat32(Datastore.getTotalAcPowerEnabled(), reg_idx - 22);
+                        response.addFloat32(ac.power, reg_idx - 22);
                         break;
                     case 24 ... 25:
                         // AC Frequency (Hz)
@@ -600,15 +632,15 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
                     case 32 ... 33:
                          // AC Energy (Wh)
                         // Not a number until all inverters delivered their counter, the sum would jump otherwise
-                        response.addFloat32(ac.energyValid ? Datastore.getTotalAcYieldTotalEnabled() * 1000 : NAN, reg_idx - 32);
+                        response.addFloat32(ac.energyValid ? static_cast<float>(ac.energy) : NAN, reg_idx - 32);
                         break;
                     case 38 ... 39:
                         // DC Power (W)
-                        response.addFloat32(Datastore.getTotalDcPowerEnabled(), reg_idx - 38);
+                        response.addFloat32(ac.dcPower, reg_idx - 38);
                         break;
                     case 48:
                         // Operating state - enum16: 2 = sleeping, 4 = MPPT, 5 = throttled
-                        response.addUInt16(!Datastore.getIsAtLeastOneProducing() ? 2 : (limit.enabled ? 5 : 4));
+                        response.addUInt16(!(ac.power > 0) ? 2 : (limit.enabled ? 5 : 4));
                         break;
                     case 49:
                         // Vendor operating state - enum16, not implemented

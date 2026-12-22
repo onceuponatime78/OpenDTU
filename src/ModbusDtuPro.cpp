@@ -252,7 +252,7 @@ ModbusMessage DTUPro(ModbusMessage request) {
                 case 10 ... 11:
                     // Total Production (Wh) - uint32
                     val = response.addUInt32(
-                        static_cast<uint16_t>(statistics->getChannelFieldValue(TYPE_DC, channels[chan_idx].chan, FLD_YT) * 1000),
+                        static_cast<uint32_t>(statistics->getChannelFieldValue(TYPE_DC, channels[chan_idx].chan, FLD_YT) * 1000),
                         reg_idx - 10);
                     break;
                 case 12:

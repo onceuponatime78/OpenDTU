@@ -88,8 +88,6 @@ void ModbusSettingsClass::startTCP()
 // Stop servers(s)
 void ModbusSettingsClass::stopTCP()
 {
-    const CONFIG_T& config = Configuration.get();
-
     if (ModbusTCPServer.isRunning()) {
         ModbusTCPServer.stop();
     }

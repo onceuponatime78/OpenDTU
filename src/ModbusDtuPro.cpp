@@ -53,6 +53,13 @@ ModbusMessage DTUPro(ModbusMessage request) {
     // read # of words from request
     request.get(4, words);
 
+    if (words == 0 || words > 125) {
+        // Not a valid read request
+        ModbusMessage error;
+        error.setError(request.getServerID(), request.getFunctionCode(), ILLEGAL_DATA_VALUE);
+        return error;
+    }
+
     uint16_t response_size = words * 2 + 6;
     ModbusDTUMessage response(response_size);     // The Modbus message we are going to give back
 

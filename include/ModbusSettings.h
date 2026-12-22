@@ -2,6 +2,8 @@
 #pragma once
 
 #include <TaskSchedulerDeclarations.h>
+#include <cstdint>
+#include <vector>
 
 class ModbusSettingsClass {
 public:
@@ -16,6 +18,9 @@ private:
     void stopTCP();
 
     Task _controlLoopTask;
+
+    // Unit IDs the workers are registered for
+    std::vector<uint8_t> _registeredIds;
 };
 
 extern ModbusSettingsClass ModbusSettings;

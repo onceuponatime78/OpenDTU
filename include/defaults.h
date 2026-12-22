@@ -38,6 +38,7 @@
 #define MODBUS_ID_DTUPRO 1
 #define MODBUS_ID_TOTAL 126
 #define MODBUS_ID_METER 243
+#define MODBUS_POWER_LIMIT_ENABLED false
 
 #define MQTT_ENABLED false
 #define MQTT_HOST ""

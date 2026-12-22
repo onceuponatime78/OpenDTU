@@ -140,6 +140,10 @@ ModbusMessage OpenDTUTotalWrite(ModbusMessage request) {
     request.get(4, words);
     request.get(6, bytes);
 
+    if (!Configuration.get().Modbus.PowerLimitEnabled) {
+        response.setError(request.getServerID(), request.getFunctionCode(), ILLEGAL_FUNCTION);
+        return response;
+    }
     if (words == 0 || bytes != words * 2 || request.size() != static_cast<size_t>(7 + bytes)) {
         response.setError(request.getServerID(), request.getFunctionCode(), ILLEGAL_DATA_VALUE);
         return response;
@@ -193,6 +197,9 @@ void OpenDTUTotalControlLoop() {
     LimitState limit;
     {
         std::lock_guard<std::mutex> lock(limitMutex);
+        if (!Configuration.get().Modbus.PowerLimitEnabled) {
+            limitState.enabled = false;
+        }
         if (limitState.enabled && limitState.revertSeconds > 0
                 && millis() - limitState.lastWriteMillis > limitState.revertSeconds * 1000UL) {
             LOG_W("Power limit not refreshed for %d s - reverting\n", (int)limitState.revertSeconds);
@@ -249,6 +256,13 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
     // read # of words from request
     request.get(4, words);
 
+    if (words == 0 || words > 125) {
+        // Not a valid read request
+        ModbusMessage error;
+        error.setError(request.getServerID(), request.getFunctionCode(), ILLEGAL_DATA_VALUE);
+        return error;
+    }
+
     uint16_t response_size = words * 2 + 6;
     ModbusDTUMessage response(response_size);     // The Modbus message we are going to give back
 
@@ -256,6 +270,8 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
 
     const AcValues ac = collectAcValues();
     const LimitState limit = getLimitState();
+    // Without power limit control model 123 is not announced
+    const uint16_t regEnd = config.Modbus.PowerLimitEnabled ? REG_END : REG_MODEL_123;
 
     if (addr >= 40000) {
         // SunSpec - OpenDTU Total inverter
@@ -461,7 +477,7 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
                         response.addUInt16(0x8000);
                         break;
                 }
-            } else if (reg < REG_END) {
+            } else if (reg < regEnd) {
                 // Model 123 - Immediate Inverter Controls
                 switch (reg - REG_MODEL_123) {
                     case 0:
@@ -501,9 +517,9 @@ ModbusMessage OpenDTUTotal(ModbusMessage request) {
                         response.addUInt16(0xFFFF);
                         break;
                 }
-            } else if (reg < REG_END + 2) {
+            } else if (reg < regEnd + 2) {
                 // Mark end of models
-                response.addUInt16(reg == REG_END ? 0xFFFF : 0);
+                response.addUInt16(reg == regEnd ? 0xFFFF : 0);
             } else {
                 goto address_error;
             }

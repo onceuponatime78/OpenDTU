@@ -124,7 +124,9 @@
         "11001": "@:apiresponse.2001",
         "11002": "@:apiresponse.5004",
         "12001": "Profilname muss zwischen 1 und {max} Zeichen lang sein!",
-        "12002": "Diagramm Anzeigedauer muss eine Zahl zwischen {min} und {max} sein!"
+        "12002": "Diagramm Anzeigedauer muss eine Zahl zwischen {min} und {max} sein!",
+        "13001": "Die Anzahl der Clients muss zwischen {min} und {max} liegen!",
+        "13002": "Die IDs müssen unterschiedliche Zahlen zwischen {min} und {max} sein!"
     },
     "home": {
         "LiveData": "Live-Daten",
@@ -516,7 +518,9 @@
         "Clients": "@:modbusinfo.Clients",
         "IDDTUPro": "@:modbusinfo.IDDTUPro",
         "IDTotal": "@:modbusinfo.IDTotal",
-        "IDMeter": "@:modbusinfo.IDMeter"
+        "IDMeter": "@:modbusinfo.IDMeter",
+        "PowerLimit": "Leistungsbegrenzung über Modbus erlauben",
+        "PowerLimitHint": "Modbus TCP ist nicht authentifiziert. Jedes Gerät im Netzwerk kann dann die Leistung der Wechselrichter reduzieren."
     },
     "mqttadmin": {
         "MqttSettings": "MQTT-Einstellungen",

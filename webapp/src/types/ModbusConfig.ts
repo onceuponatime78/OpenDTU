@@ -4,4 +4,5 @@ export interface ModbusConfig {
     modbus_id_dtupro: number;
     modbus_id_total: number;
     modbus_id_meter: number;
+    modbus_power_limit_enabled: boolean;
 }

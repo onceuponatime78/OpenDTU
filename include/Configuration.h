@@ -104,6 +104,7 @@ struct CONFIG_T {
         uint32_t IDDTUPro;
         uint32_t IDTotal;
         uint32_t IDMeter;
+        bool PowerLimitEnabled;
     } Modbus;
 
     struct {

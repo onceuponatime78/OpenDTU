@@ -124,7 +124,9 @@
         "11001": "@:apiresponse.2001",
         "11002": "@:apiresponse.5004",
         "12001": "Profile name must between 1 and {max} characters long!",
-        "12002": "Diagram display duration must be a number between {min} and {max}!"
+        "12002": "Diagram display duration must be a number between {min} and {max}!",
+        "13001": "Number of clients must be between {min} and {max}!",
+        "13002": "IDs must be different numbers between {min} and {max}!"
     },
     "home": {
         "LiveData": "Live Data",
@@ -516,7 +518,9 @@
         "Clients": "@:modbusinfo.Clients",
         "IDDTUPro": "@:modbusinfo.IDDTUPro",
         "IDTotal": "@:modbusinfo.IDTotal",
-        "IDMeter": "@:modbusinfo.IDMeter"
+        "IDMeter": "@:modbusinfo.IDMeter",
+        "PowerLimit": "Allow power limiting via Modbus",
+        "PowerLimitHint": "Modbus TCP is not authenticated. Any device in the network can then reduce the power of the inverters."
     },
     "mqttadmin": {
         "MqttSettings": "MQTT Settings",

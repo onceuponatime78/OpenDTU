@@ -124,7 +124,9 @@
         "11001": "@:apiresponse.2001",
         "11002": "@:apiresponse.5004",
         "12001": "Le profil doit comporter entre 1 et {max} caractères !",
-        "12002": "La durée d'affichage du diagramme doit être un nombre compris entre {min} et {max} !"
+        "12002": "La durée d'affichage du diagramme doit être un nombre compris entre {min} et {max} !",
+        "13001": "Le nombre de clients doit être compris entre {min} et {max} !",
+        "13002": "Les ID doivent être des nombres différents compris entre {min} et {max} !"
     },
     "home": {
         "LiveData": "Données en direct",
@@ -516,7 +518,9 @@
         "Clients": "@:modbusinfo.Clients",
         "IDDTUPro": "@:modbusinfo.IDDTUPro",
         "IDTotal": "@:modbusinfo.IDTotal",
-        "IDMeter": "@:modbusinfo.IDMeter"
+        "IDMeter": "@:modbusinfo.IDMeter",
+        "PowerLimit": "Autoriser la limitation de puissance via Modbus",
+        "PowerLimitHint": "Modbus TCP n'est pas authentifié. Tout appareil du réseau peut alors réduire la puissance des onduleurs."
     },
     "mqttadmin": {
         "MqttSettings": "Paramètres MQTT",

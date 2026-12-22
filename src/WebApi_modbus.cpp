@@ -2,6 +2,8 @@
 /*
  * Copyright (C) 2024..2026 Bobby Noelte
  */
+#include <algorithm>
+#include <iterator>
 #include "WebApi_modbus.h"
 #include "NetworkSettings.h"
 #include "ModbusSettings.h"
@@ -57,6 +59,7 @@ void WebApiModbusClass::onModbusAdminGet(AsyncWebServerRequest* request)
     root["modbus_id_dtupro"] = config.Modbus.IDDTUPro;
     root["modbus_id_total"] = config.Modbus.IDTotal;
     root["modbus_id_meter"] = config.Modbus.IDMeter;
+    root["modbus_power_limit_enabled"] = config.Modbus.PowerLimitEnabled;
 
     WebApi.sendJsonResponse(request, response, __FUNCTION__, __LINE__);
 }
@@ -79,9 +82,35 @@ void WebApiModbusClass::onModbusAdminPost(AsyncWebServerRequest* request)
         !root["modbus_clients"].is<uint8_t>() ||
         !root["modbus_id_dtupro"].is<uint8_t>() ||
         !root["modbus_id_total"].is<uint8_t>() ||
-        !root["modbus_id_meter"].is<uint8_t>()) {
+        !root["modbus_id_meter"].is<uint8_t>() ||
+        !root["modbus_power_limit_enabled"].is<bool>()) {
         retMsg["message"] = "Values are missing!";
         retMsg["code"] = WebApiError::GenericValueMissing;
+        WebApi.sendJsonResponse(request, response, __FUNCTION__, __LINE__);
+        return;
+    }
+
+    const uint8_t clients = root["modbus_clients"].as<uint8_t>();
+    if (clients < 1 || clients > 4) {
+        retMsg["message"] = "Number of clients must be between 1 and 4!";
+        retMsg["code"] = WebApiError::ModbusClients;
+        retMsg["param"]["min"] = 1;
+        retMsg["param"]["max"] = 4;
+        WebApi.sendJsonResponse(request, response, __FUNCTION__, __LINE__);
+        return;
+    }
+
+    const uint8_t ids[] = {
+        root["modbus_id_dtupro"].as<uint8_t>(),
+        root["modbus_id_total"].as<uint8_t>(),
+        root["modbus_id_meter"].as<uint8_t>(),
+    };
+    const bool idsInRange = std::all_of(std::begin(ids), std::end(ids), [](const uint8_t id) { return id >= 1 && id <= 247; });
+    if (!idsInRange || ids[0] == ids[1] || ids[0] == ids[2] || ids[1] == ids[2]) {
+        retMsg["message"] = "IDs must be different numbers between 1 and 247!";
+        retMsg["code"] = WebApiError::ModbusUnitId;
+        retMsg["param"]["min"] = 1;
+        retMsg["param"]["max"] = 247;
         WebApi.sendJsonResponse(request, response, __FUNCTION__, __LINE__);
         return;
     }
@@ -94,6 +123,7 @@ void WebApiModbusClass::onModbusAdminPost(AsyncWebServerRequest* request)
         config.Modbus.IDDTUPro = root["modbus_id_dtupro"].as<uint32_t>();
         config.Modbus.IDTotal = root["modbus_id_total"].as<uint32_t>();
         config.Modbus.IDMeter = root["modbus_id_meter"].as<uint32_t>();
+        config.Modbus.PowerLimitEnabled = root["modbus_power_limit_enabled"].as<bool>();
     }
     config.Modbus.TCPEnabled = root["modbus_tcp_enabled"].as<bool>();
 

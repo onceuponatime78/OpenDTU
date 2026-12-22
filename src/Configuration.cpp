@@ -79,6 +79,7 @@ bool ConfigurationClass::write()
     modbus["id_dtupro"] = config.Modbus.IDDTUPro;
     modbus["id_total"] = config.Modbus.IDTotal;
     modbus["id_meter"] = config.Modbus.IDMeter;
+    modbus["power_limit_enabled"] = config.Modbus.PowerLimitEnabled;
 
     JsonObject mqtt = doc["mqtt"].to<JsonObject>();
     mqtt["enabled"] = config.Mqtt.Enabled;
@@ -276,6 +277,7 @@ bool ConfigurationClass::read()
     config.Modbus.IDDTUPro = modbus["id_dtupro"] | MODBUS_ID_DTUPRO;
     config.Modbus.IDTotal = modbus["id_total"] | MODBUS_ID_TOTAL;
     config.Modbus.IDMeter = modbus["id_meter"] | MODBUS_ID_METER;
+    config.Modbus.PowerLimitEnabled = modbus["power_limit_enabled"] | MODBUS_POWER_LIMIT_ENABLED;
 
     JsonObject mqtt = doc["mqtt"];
     config.Mqtt.Enabled = mqtt["enabled"] | MQTT_ENABLED;

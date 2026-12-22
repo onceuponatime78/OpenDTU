@@ -95,26 +95,17 @@ uint16_t ModbusDTUMessage::addUInt64(const uint64_t val, const size_t reg_offset
 }
 
 uint16_t ModbusDTUMessage::addUInt64AsHexString(const uint64_t val, const size_t reg_offset) {
-    // Check if value is already converted to hex string
-    if (val != value.val_u64) {
-        snprintf(&conv.u64_hex_str[0], sizeof(conv.u64_hex_str), "%0x%08x",
-                (static_cast<uint32_t>((val >> 32) & 0xFFFFFFFFUL)),
-                (static_cast<uint32_t>(val & 0xFFFFFFFFUL)));
-        // mark conversion
-        value.val_u64 = val;
-    }
+    snprintf(&conv.u64_hex_str[0], sizeof(conv.u64_hex_str), "%0x%08x",
+            (static_cast<uint32_t>((val >> 32) & 0xFFFFFFFFUL)),
+            (static_cast<uint32_t>(val & 0xFFFFFFFFUL)));
 
-    return addString(&conv.u64_hex_str[0], sizeof(conv.u64_hex_str), reg_offset);
+    return addString(&conv.u64_hex_str[0], strlen(conv.u64_hex_str), reg_offset);
 }
 
 uint16_t ModbusDTUMessage::addIPAddressAsString(const IPAddress val, const size_t reg_offset) {
-    // Check if value is already converted to hex string
-    if (val != value.val_ip) {
-        String str(val.toString());
-        std::memcpy(&conv.ip_str, str.c_str(), std::min(sizeof(conv.ip_str), str.length()));
-        // mark conversion
-        value.val_ip = val;
-    }
+    const String str(val.toString());
+    std::memset(&conv.ip_str, 0, sizeof(conv.ip_str));
+    std::memcpy(&conv.ip_str, str.c_str(), std::min<size_t>(sizeof(conv.ip_str), str.length()));
 
     return addString(&conv.ip_str[0], sizeof(conv.ip_str), reg_offset);
 }

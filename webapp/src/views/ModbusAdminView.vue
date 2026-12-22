@@ -24,21 +24,28 @@
                     v-model="modbusConfigList.modbus_id_dtupro"
                     type="number"
                     min="1"
-                    max="255"
+                    max="247"
                 />
                 <InputElement
                     :label="$t('modbusadmin.IDTotal')"
                     v-model="modbusConfigList.modbus_id_total"
                     type="number"
                     min="1"
-                    max="255"
+                    max="247"
                 />
                 <InputElement
                     :label="$t('modbusadmin.IDMeter')"
                     v-model="modbusConfigList.modbus_id_meter"
                     type="number"
                     min="1"
-                    max="255"
+                    max="247"
+                />
+                <InputElement
+                    :label="$t('modbusadmin.PowerLimit')"
+                    v-model="modbusConfigList.modbus_power_limit_enabled"
+                    type="checkbox"
+                    :tooltip="$t('modbusadmin.PowerLimitHint')"
+                    wide
                 />
             </CardElement>
 

@@ -36,7 +36,7 @@
 #define MODBUS_PORT 502
 #define MODBUS_CLIENTS 1
 #define MODBUS_ID_DTUPRO 1
-#define MODBUS_ID_TOTAL 125
+#define MODBUS_ID_TOTAL 126
 #define MODBUS_ID_METER 243
 
 #define MQTT_ENABLED false

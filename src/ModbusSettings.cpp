@@ -46,11 +46,15 @@ ModbusLogPrint modbusLog;
 
 
 ModbusSettingsClass::ModbusSettingsClass()
+    : _controlLoopTask(1 * TASK_SECOND, TASK_FOREVER, &OpenDTUTotalControlLoop)
 {
 }
 
-void ModbusSettingsClass::init()
+void ModbusSettingsClass::init(Scheduler& scheduler)
 {
+    scheduler.addTask(_controlLoopTask);
+    _controlLoopTask.enable();
+
     // Set Modbus logging to OpenDTU MessageOutput
     LOGDEVICE = &modbusLog;
 
@@ -67,6 +71,7 @@ void ModbusSettingsClass::startTCP()
         // Define server(s)
         ModbusTCPServer.registerWorker(config.Modbus.IDDTUPro, READ_HOLD_REGISTER, &DTUPro);
         ModbusTCPServer.registerWorker(config.Modbus.IDTotal, READ_HOLD_REGISTER, &OpenDTUTotal);
+        ModbusTCPServer.registerWorker(config.Modbus.IDTotal, WRITE_MULT_REGISTERS, &OpenDTUTotalWrite);
         ModbusTCPServer.registerWorker(config.Modbus.IDMeter, READ_HOLD_REGISTER, &OpenDTUMeter);
 
         // Start

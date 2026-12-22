@@ -74,6 +74,8 @@ public:
 
 ModbusMessage DTUPro(ModbusMessage request);
 ModbusMessage OpenDTUTotal(ModbusMessage request);
+ModbusMessage OpenDTUTotalWrite(ModbusMessage request);
+void OpenDTUTotalControlLoop();
 ModbusMessage OpenDTUMeter(ModbusMessage request);
 
 extern ModbusServerTCPasync ModbusTCPServer;

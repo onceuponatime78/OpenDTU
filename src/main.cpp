@@ -107,7 +107,7 @@ void setup()
 
     // Initialize Modbus
     ESP_LOGI(TAG, "Initializing Modbus... ");
-    ModbusSettings.init();
+    ModbusSettings.init(scheduler);
 
     // Initialize MqTT
     ESP_LOGI(TAG, "Initializing MQTT...");

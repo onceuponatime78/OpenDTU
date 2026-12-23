@@ -73,7 +73,15 @@
                         </tr>
                         <tr>
                             <th>{{ $t('modbusinfo.Model') }}</th>
-                            <td>{{ $t(modbusDataList.total_model == 113 ? 'modbusinfo.ModelThree' : 'modbusinfo.ModelSingle') }}</td>
+                            <td>
+                                {{
+                                    $t(
+                                        modbusDataList.total_model == 113
+                                            ? 'modbusinfo.ModelThree'
+                                            : 'modbusinfo.ModelSingle'
+                                    )
+                                }}
+                            </td>
                         </tr>
                         <tr>
                             <th>{{ $t('modbusinfo.RatedPower') }}</th>
